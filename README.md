@@ -152,90 +152,76 @@ Produces an interactive HTML page with side-by-side comparison, filtering, searc
 
 ## Running against Stalwart
 
-[Stalwart](https://stalw.art) is an open-source mail server with JMAP support. Here's how to set up a local instance for testing.
+[Stalwart](https://stalw.art) is an open-source mail server with JMAP support. This section targets Stalwart **v0.16.x** (and above), where configuration lives in a JSON registry and all administration is done over the JMAP **management API** (capability `urn:stalwart:jmap`), not the old TOML config or `/api/*` REST endpoints.
 
-### 1. Install and configure Stalwart
+The steps below provision an instance so that **every test runs** (no skips). Some tests may still report failures where the server does not yet implement a behavior; those are genuine conformance gaps, not setup problems (see "What still fails" below).
 
-Download Stalwart and create a minimal config file (`stalwart.toml`). Only the HTTP listener is needed — SMTP, IMAP, etc. can be left commented out:
+### 1. Start Stalwart
 
-```toml
-[server.listener.http]
-protocol = "http"
-bind = "[::]:8080"
-
-[storage]
-data = "rocksdb"
-fts = "rocksdb"
-blob = "rocksdb"
-lookup = "rocksdb"
-directory = "internal"
-
-[store.rocksdb]
-type = "rocksdb"
-path = "./data"
-compression = "lz4"
-
-[directory.internal]
-type = "internal"
-store = "rocksdb"
-
-[tracer.log]
-type = "log"
-level = "info"
-path = "./logs"
-prefix = "stalwart.log"
-rotate = "daily"
-ansi = false
-enable = true
-
-[authentication.fallback-admin]
-user = "admin"
-secret = "your-admin-password"
-```
-
-Start the server:
+The quickest way is the official Docker image. Stalwart reads its public URL and a recovery admin from environment variables, and its store config from a JSON file:
 
 ```bash
-stalwart-mail --config stalwart.toml
+# data store config (RocksDB)
+cat > /tmp/stalwart-config.json <<'JSON'
+{"@type":"RocksDb","blobSize":16834,"bufferSize":134217728,"path":"/var/lib/stalwart","poolWorkers":null}
+JSON
+
+docker run -d --name stalwart \
+  -p 443:443 -p 143:143 -p 993:993 -p 4190:4190 \
+  -e STALWART_PUBLIC_URL="https://localhost" \
+  -e STALWART_RECOVERY_ADMIN="admin:admin" \
+  -v /tmp/stalwart-config.json:/etc/stalwart/config.json \
+  stalwartlabs/stalwart:latest
 ```
 
-### 2. Create test users
-
-Use the Stalwart admin API to create two test accounts:
+Or from source:
 
 ```bash
-# Create primary test user
-curl -u admin:your-admin-password \
-  http://localhost:8080/api/account \
-  -H 'Content-Type: application/json' \
-  -d '{"type":"individual","name":"user1","secrets":["password"],"emails":["user1@localhost"]}'
-
-# Create secondary test user (for EmailSubmission tests)
-curl -u admin:your-admin-password \
-  http://localhost:8080/api/account \
-  -H 'Content-Type: application/json' \
-  -d '{"type":"individual","name":"user2","secrets":["password"],"emails":["user2@localhost"]}'
+STALWART_PUBLIC_URL="https://localhost" STALWART_RECOVERY_ADMIN="admin:admin" \
+  cargo run -p stalwart --no-default-features --features "rocks enterprise" -- \
+  --config=.data/etc/config.json
 ```
 
-### 3. Run the tests
+The server listens on HTTPS with a self-signed certificate, so the test client must be told to accept it (see step 3). The session resource is at `https://localhost/jmap/session`; `admin:admin` is the recovery admin set above.
 
-Use (or adapt) the included `config-stalwart.json`:
+### 2. Configure the suite
+
+Create `config-stalwart.json` (the setup tool and the test run both read it):
 
 ```json
 {
-  "sessionUrl": "http://localhost:8080/.well-known/jmap",
+  "sessionUrl": "https://localhost/jmap/session",
+  "serverInfo": "Stalwart Server",
   "users": {
-    "primary": { "username": "user1", "password": "password" },
-    "secondary": { "username": "user2", "password": "password" }
+    "primary": { "username": "jmaptester@example.com", "password": "Quail-Lantern-Ember-92xK" },
+    "secondary": { "username": "jmaptester2@example.com", "password": "Quail-Lantern-Ember-92xK" }
   },
   "authMethod": "basic",
-  "timeout": 30000,
-  "verbose": false
+  "timeout": 30000
 }
 ```
 
+### 3. Provision domain, users, and settings
+
+`tools/setup-stalwart.ts` drives the JMAP management API (capability `urn:stalwart:jmap`, authenticated with the recovery admin) to create everything the full test run needs. It is idempotent, so it is safe to re-run. From the config it reads the server origin, the domain (from `primary.username`), and the two users to create. It:
+
+1. creates the domain and the primary + secondary users,
+2. enables custom-header indexing (adds `headers` to `Search.indexEmailFields`),
+3. creates a shared group, makes the primary user a member of it, and gives the group an Inbox (so cross-account `Blob/copy` and `Email/copy` are authorized), and
+4. reloads settings and invalidates caches.
+
 ```bash
-node dist/cli.js -c config-stalwart.json -f
+npx tsx tools/setup-stalwart.ts -c config-stalwart.json --admin admin:admin
+```
+
+(`--admin` defaults to `admin:admin`, matching `STALWART_RECOVERY_ADMIN`.)
+
+### 4. Run the tests
+
+Because the server uses a self-signed certificate, disable Node's TLS verification when running:
+
+```bash
+NODE_TLS_REJECT_UNAUTHORIZED=0 node dist/cli.js -c config-stalwart.json -f
 ```
 
 ## Project structure
