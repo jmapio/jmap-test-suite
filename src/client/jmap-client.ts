@@ -228,6 +228,9 @@ export class JmapClient {
     if (this.session.capabilities["urn:ietf:params:jmap:vacationresponse"]) {
       using.push("urn:ietf:params:jmap:vacationresponse");
     }
+    if (this.session.capabilities["urn:ietf:params:jmap:blob"]) {
+      using.push("urn:ietf:params:jmap:blob");
+    }
     return using;
   }
 
