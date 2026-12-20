@@ -11,6 +11,7 @@ defineTests({ rfc: "RFC8621", section: "2.4", category: "mailbox" }, [
         sort: [{ property: "name", isAscending: true }],
       });
       const queryState = queryResult.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(queryResult, "Mailbox/query");
 
       const result = await ctx.client.call("Mailbox/queryChanges", {
         accountId: ctx.accountId,
@@ -36,6 +37,7 @@ defineTests({ rfc: "RFC8621", section: "2.4", category: "mailbox" }, [
         sort: [{ property: "name", isAscending: true }],
       });
       const oldQueryState = queryResult.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(queryResult, "Mailbox/query");
 
       // Create a mailbox
       const setResult = await ctx.client.call("Mailbox/set", {
@@ -74,6 +76,7 @@ defineTests({ rfc: "RFC8621", section: "2.4", category: "mailbox" }, [
         filter: {},
       });
       const queryState = queryResult.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(queryResult, "Mailbox/query");
 
       const result = await ctx.client.call("Mailbox/queryChanges", {
         accountId: ctx.accountId,
@@ -97,6 +100,7 @@ defineTests({ rfc: "RFC8621", section: "2.4", category: "mailbox" }, [
         filter: null,
       });
       const queryState = queryResult.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(queryResult, "Mailbox/query");
 
       const result = await ctx.client.call("Mailbox/queryChanges", {
         accountId: ctx.accountId,

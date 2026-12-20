@@ -55,6 +55,30 @@ export class TestContext {
     return exchanges;
   }
 
+  // --- Skipping ---
+
+  /** Stop the current test and report it as skipped rather than failed. */
+  skip(reason: string): never {
+    throw new SkipTest(reason);
+  }
+
+  /**
+   * RFC 8620 S5.5: a server may answer canCalculateChanges: false for a
+   * given filter/sort, and S5.6 then lets it answer /queryChanges with
+   * cannotCalculateChanges. Skip the test in that case, since there is
+   * nothing to check.
+   */
+  skipUnlessCanCalculateChanges(
+    queryResult: Record<string, unknown>,
+    method: string
+  ): void {
+    if (queryResult.canCalculateChanges === false) {
+      this.skip(
+        `server reports canCalculateChanges: false for this ${method} (RFC 8620 S5.5)`
+      );
+    }
+  }
+
   // --- Assertion Helpers ---
 
   assert(condition: boolean, message: string): void {
@@ -222,5 +246,12 @@ export class AssertionError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AssertionError";
+  }
+}
+
+export class SkipTest extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "SkipTest";
   }
 }

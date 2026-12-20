@@ -11,6 +11,7 @@ defineTests({ rfc: "RFC8621", section: "4.5", category: "email" }, [
         sort: [{ property: "receivedAt", isAscending: false }],
       });
       const queryState = query.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(query, "Email/query");
 
       const result = await ctx.client.call("Email/queryChanges", {
         accountId: ctx.accountId,
@@ -37,6 +38,7 @@ defineTests({ rfc: "RFC8621", section: "4.5", category: "email" }, [
         sort: [{ property: "receivedAt", isAscending: false }],
       });
       const oldQueryState = query.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(query, "Email/query");
 
       // Create a new email in inbox
       const createResult = await ctx.client.call("Email/set", {
@@ -107,6 +109,8 @@ defineTests({ rfc: "RFC8621", section: "4.5", category: "email" }, [
         accountId: ctx.accountId,
         destroy: [rmId],
       });
+      // Checked after the destroy so the email is not left behind on skip.
+      ctx.skipUnlessCanCalculateChanges(query, "Email/query");
 
       const changes = await ctx.client.call("Email/queryChanges", {
         accountId: ctx.accountId,
@@ -127,6 +131,7 @@ defineTests({ rfc: "RFC8621", section: "4.5", category: "email" }, [
         filter: null,
       });
       const queryState = query.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(query, "Email/query");
 
       const result = await ctx.client.call("Email/queryChanges", {
         accountId: ctx.accountId,
@@ -149,6 +154,7 @@ defineTests({ rfc: "RFC8621", section: "4.5", category: "email" }, [
         filter: {},
       });
       const queryState = query.queryState as string;
+      ctx.skipUnlessCanCalculateChanges(query, "Email/query");
 
       const result = await ctx.client.call("Email/queryChanges", {
         accountId: ctx.accountId,
