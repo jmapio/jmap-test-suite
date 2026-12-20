@@ -2,7 +2,7 @@ import type { TestResult } from "../types/report.js";
 import type { Config } from "../types/config.js";
 import { JmapClient } from "../client/jmap-client.js";
 import { Transport } from "../client/transport.js";
-import { TestContext } from "./test-context.js";
+import { TestContext, SkipTest } from "./test-context.js";
 import { getTests, type TestDescriptor } from "./test-registry.js";
 import { cleanAccount } from "../setup/clean-account.js";
 import { seedData } from "../setup/seed-data.js";
@@ -128,53 +128,7 @@ export async function runTests(options: RunOptions): Promise<TestResult[]> {
 
   for (let i = 0; i < allTests.length; i++) {
     const test = allTests[i];
-    const start = performance.now();
-
-    let result: TestResult;
-
-    // Check precondition
-    const skipReason = test.runIf ? test.runIf(ctx) : true;
-    if (skipReason !== true) {
-      const durationMs = Math.round(performance.now() - start);
-      result = {
-        testId: test.testId,
-        name: test.name,
-        rfc: test.rfc,
-        section: test.section,
-        required: test.required,
-        status: "skip",
-        durationMs,
-        error: skipReason,
-      };
-    } else {
-      try {
-        await test.fn(ctx);
-        const durationMs = Math.round(performance.now() - start);
-        result = {
-          testId: test.testId,
-          name: test.name,
-          rfc: test.rfc,
-          section: test.section,
-          required: test.required,
-          status: "pass",
-          durationMs,
-        };
-      } catch (err) {
-        const durationMs = Math.round(performance.now() - start);
-        const error =
-          err instanceof Error ? err.message : String(err);
-        result = {
-          testId: test.testId,
-          name: test.name,
-          rfc: test.rfc,
-          section: test.section,
-          required: test.required,
-          status: "fail",
-          durationMs,
-          error,
-        };
-      }
-    }
+    const result = await runSingleTest(test, ctx);
 
     // Drain recorded HTTP exchanges from clients
     const exchanges = ctx.drainExchanges();
@@ -201,4 +155,50 @@ export async function runTests(options: RunOptions): Promise<TestResult[]> {
 
   printSummaryLine(results);
   return results;
+}
+
+/**
+ * Run one test and map its outcome to pass, fail or skip. A test is skipped
+ * when its runIf precondition fails, or when it calls ctx.skip() itself
+ * because the server legitimately does not support what it checks.
+ */
+export async function runSingleTest(
+  test: TestDescriptor,
+  ctx: TestContext
+): Promise<TestResult> {
+  const start = performance.now();
+  const base = {
+    testId: test.testId,
+    name: test.name,
+    rfc: test.rfc,
+    section: test.section,
+    required: test.required,
+  };
+
+  const skipReason = test.runIf ? test.runIf(ctx) : true;
+  if (skipReason !== true) {
+    return {
+      ...base,
+      status: "skip",
+      durationMs: Math.round(performance.now() - start),
+      error: skipReason,
+    };
+  }
+
+  try {
+    await test.fn(ctx);
+    return {
+      ...base,
+      status: "pass",
+      durationMs: Math.round(performance.now() - start),
+    };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    return {
+      ...base,
+      status: err instanceof SkipTest ? "skip" : "fail",
+      durationMs: Math.round(performance.now() - start),
+      error,
+    };
+  }
 }
